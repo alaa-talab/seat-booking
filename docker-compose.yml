@@ -74,5 +74,19 @@ services:
       api1: { condition: service_healthy }
       api2: { condition: service_healthy }
 
+  # Only for computers without Node.js. Not started by `docker compose up`.
+  #   docker compose run --rm tests
+  #   docker compose run --rm load
+  tests: &tools
+    profiles: [tools]
+    build: { context: ., dockerfile: backend/Dockerfile, target: tools }
+    image: seat-booking-tools
+    command: npm test
+    environment: { <<: *backend-env, API_URL: http://nginx }
+    depends_on: [nginx]
+  load:
+    <<: *tools
+    command: npm run load
+
 volumes:
   postgres-data:
