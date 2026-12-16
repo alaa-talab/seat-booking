@@ -88,6 +88,17 @@ const offers = async (event: TestEvent): Promise<Record<string, string[]>> => {
   return Object.fromEntries(rows.map((r) => [r.user_id, r.seats]));
 };
 
+/** Seats that anybody could hold right now. */
+const freeSeats = async (event: TestEvent): Promise<string[]> => {
+  const { rows } = await pool.query(
+    `SELECT seat_id FROM seats s WHERE event_id = $1 AND NOT EXISTS (
+       SELECT 1 FROM hold_seats hs WHERE hs.event_id = s.event_id AND hs.seat_id = s.seat_id AND hs.state <> 'released')
+     ORDER BY seat_id`,
+    [event.id],
+  );
+  return rows.map((r) => r.seat_id);
+};
+
 describe('T3 (R7, R10): a worker dies in the middle of its work', () => {
   test.each([
     // crash point, offers that were already saved when the worker died
@@ -113,6 +124,8 @@ describe('T3 (R7, R10): a worker dies in the middle of its work', () => {
       // What the crash left behind is already consistent: complete offers or none, nothing half done.
       expect(await event.violations()).toEqual([]);
       expect(Object.keys(await offers(event))).toHaveLength(savedOffers);
+      // And no seat slipped out to the public while people are still waiting for it.
+      expect(await freeSeats(event)).toEqual([]);
 
       startWorker();
       startWorker();
@@ -123,12 +136,7 @@ describe('T3 (R7, R10): a worker dies in the middle of its work', () => {
         [first]: ['B-1-1', 'B-1-2'],
         [second]: ['B-1-3', 'B-1-4', 'B-1-5'],
       });
-      const { rows: free } = await pool.query(
-        `SELECT seat_id FROM seats s WHERE event_id = $1 AND NOT EXISTS (
-           SELECT 1 FROM hold_seats hs WHERE hs.event_id = s.event_id AND hs.seat_id = s.seat_id AND hs.state <> 'released')`,
-        [event.id],
-      );
-      expect(free).toEqual([{ seat_id: 'B-1-6' }]);
+      expect(await freeSeats(event)).toEqual(['B-1-6']);
       expect(await event.violations()).toEqual([]);
 
       await Promise.all([...running].map(kill));
