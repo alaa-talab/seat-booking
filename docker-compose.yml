@@ -4,6 +4,7 @@ x-backend-env: &backend-env
   DATABASE_URL: postgres://seats:seats@postgres:5432/seats
   REDIS_URL: redis://redis:6379
 
+# pull_policy: build = these images are only made here, so never look for them on the internet.
 services:
   postgres:
     image: postgres:17-alpine
@@ -35,6 +36,7 @@ services:
   migrate:
     build: &backend-build { context: ., dockerfile: backend/Dockerfile, target: runtime }
     image: seat-booking-backend
+    pull_policy: build
     command: sh -c "npm run migrate && npm run seed"
     environment: *backend-env
     depends_on:
@@ -43,6 +45,7 @@ services:
   api1: &api
     build: *backend-build
     image: seat-booking-backend
+    pull_policy: build
     command: node dist/main.js
     environment: { <<: *backend-env, PORT: 3001, INSTANCE: api1 }
     restart: unless-stopped
@@ -61,6 +64,7 @@ services:
   worker1: &worker
     build: *backend-build
     image: seat-booking-backend
+    pull_policy: build
     command: node dist/worker.js
     environment: { <<: *backend-env, DB_POOL_SIZE: 4 }
     restart: unless-stopped
@@ -79,6 +83,7 @@ services:
   web:
     build: { context: ., dockerfile: web/Dockerfile }
     image: seat-booking-web
+    pull_policy: build
     ports: ["3000:3000"]
     restart: unless-stopped
     depends_on: [nginx]
@@ -90,6 +95,7 @@ services:
     profiles: [tools]
     build: { context: ., dockerfile: backend/Dockerfile, target: tools }
     image: seat-booking-tools
+    pull_policy: build
     command: npm test
     environment: { <<: *backend-env, API_URL: http://nginx }
     depends_on: [nginx]
