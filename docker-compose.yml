@@ -33,7 +33,7 @@ services:
 
   # Runs the migrations and the seed once, then exits. Everything else waits for it.
   migrate:
-    build: { context: ., dockerfile: backend/Dockerfile, target: runtime }
+    build: &backend-build { context: ., dockerfile: backend/Dockerfile, target: runtime }
     image: seat-booking-backend
     command: sh -c "npm run migrate && npm run seed"
     environment: *backend-env
@@ -41,6 +41,7 @@ services:
       postgres: { condition: service_healthy }
 
   api1: &api
+    build: *backend-build
     image: seat-booking-backend
     command: node dist/main.js
     environment: { <<: *backend-env, PORT: 3001, INSTANCE: api1 }
@@ -58,6 +59,7 @@ services:
     environment: { <<: *backend-env, PORT: 3001, INSTANCE: api2 }
 
   worker1: &worker
+    build: *backend-build
     image: seat-booking-backend
     command: node dist/worker.js
     environment: { <<: *backend-env, DB_POOL_SIZE: 4 }

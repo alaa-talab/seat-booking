@@ -60,16 +60,14 @@ export class Releases {
 
   /**
    * Lets a user hold again as soon as their old hold is past its time, without waiting for a worker.
-   * The seats go to 'releasing': a worker releases them or offers them, like any other expiry.
+   * This is a normal expiry in its own transaction, so it takes the section locks like every other one.
    */
-  async expireOwnOverdueHold(tx: Tx, eventId: string, userId: string): Promise<void> {
-    await tx.query(
-      `WITH overdue AS (
-         UPDATE holds SET status = 'expired'
-         WHERE event_id = $1 AND user_id = $2 AND status = 'active' AND expires_at <= clock_timestamp()
-         RETURNING id)
-       UPDATE hold_seats SET state = 'releasing' FROM overdue WHERE hold_id = overdue.id`,
+  async expireOverdueHoldOf(userId: string, eventId: string): Promise<void> {
+    const { rows } = await this.db.query(
+      `SELECT id FROM holds
+       WHERE event_id = $1 AND user_id = $2 AND status = 'active' AND expires_at <= clock_timestamp()`,
       [eventId, userId],
     );
+    if (rows[0]) await this.expire(rows[0].id);
   }
 }

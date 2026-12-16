@@ -1,20 +1,27 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { RULES } from '../config';
 import { Database } from '../db/database';
 import { lockSections } from '../db/section-lock';
+import { Releases } from '../releases/releases';
 import { crashPoint } from '../worker/crash-point';
 import { type FreeSeat, pickSeats } from './pick-seats';
 
 export type OfferStep =
   | { result: 'offered'; userId: string; seatIds: string[] } // call again: there may be seats left
   | { result: 'user-busy' } // the user made a hold at this very moment: call again
+  | { result: 'overdue-hold'; holdId: string } // expire this hold of the next user first, then call again
   | { result: 'back-on-sale' } // nobody fits
   | { result: 'nothing-to-do' }; // another worker was faster
 
 /** R7: gives released seats to the waitlist. */
 @Injectable()
 export class Offers {
-  constructor(private readonly db: Database) {}
+  private readonly log = new Logger('Offers');
+
+  constructor(
+    private readonly db: Database,
+    private readonly releases: Releases,
+  ) {}
 
   /** Sections that have released seats which the waitlist has not seen yet. */
   async sectionsToServe(): Promise<{ eventId: string; section: string }[]> {
@@ -23,6 +30,19 @@ export class Offers {
        FROM hold_seats hs JOIN seats s USING (event_id, seat_id) WHERE hs.state = 'releasing'`,
     );
     return rows;
+  }
+
+  /** Makes offers until the released seats of this section are given away or back on sale. */
+  async serveSection(eventId: string, section: string): Promise<boolean> {
+    let didWork = false;
+    for (;;) {
+      const step = await this.serveNext(eventId, section);
+      if (step.result === 'nothing-to-do') return didWork; // all given away, or another worker was first
+      didWork = true;
+      if (step.result === 'offered') this.log.log(`Offered ${step.seatIds.join(', ')} of ${eventId}`);
+      if (step.result === 'overdue-hold') await this.releases.expire(step.holdId);
+      if (step.result === 'back-on-sale') return didWork;
+    }
   }
 
   /**
@@ -51,15 +71,17 @@ export class Offers {
       );
 
       // The first in line that fits. A user with an active hold cannot get a second one (R2).
+      // A hold past its time does not count as active, even if no worker has processed it yet.
       const { rows: entries } = await tx.query(
-        `SELECT w.id, w.user_id, w.count FROM waitlist_entries w
+        `SELECT w.id, w.user_id, w.count, h.id AS overdue_hold_id FROM waitlist_entries w
+         LEFT JOIN holds h ON h.event_id = w.event_id AND h.user_id = w.user_id AND h.status = 'active'
          WHERE w.event_id = $1 AND w.section = $2 AND w.status = 'waiting' AND w.count <= $3
-           AND NOT EXISTS (SELECT 1 FROM holds h
-                           WHERE h.event_id = w.event_id AND h.user_id = w.user_id AND h.status = 'active')
+           AND (h.id IS NULL OR h.expires_at <= clock_timestamp())
          ORDER BY w.seq LIMIT 1`,
         [eventId, section, free.length],
       );
       const entry = entries[0];
+      if (entry?.overdue_hold_id) return { result: 'overdue-hold', holdId: entry.overdue_hold_id };
       const seatIds = entry && pickSeats(free, entry.count);
 
       if (!seatIds) {

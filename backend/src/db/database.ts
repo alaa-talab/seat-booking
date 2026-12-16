@@ -39,6 +39,13 @@ export class Database {
     for (let attempt = 1; ; attempt++) {
       const tx = await this.pool.connect();
       let broken: Error | undefined;
+      // The pool listens for a lost connection only while the connection is idle. Without this
+      // listener, a connection lost in the middle of a transaction would end the whole process.
+      const onLost = (error: Error) => {
+        broken = error;
+        this.log.warn(`Connection lost in a transaction: ${error.message}`);
+      };
+      tx.on('error', onLost);
       try {
         await tx.query('BEGIN ISOLATION LEVEL READ COMMITTED');
         const result = await work(tx);
@@ -49,7 +56,8 @@ export class Database {
         if ((error as { code?: string }).code !== DEADLOCK || attempt >= MAX_ATTEMPTS) throw error;
         this.log.warn(`Deadlock, trying again (attempt ${attempt} of ${MAX_ATTEMPTS})`);
       } finally {
-        tx.release(broken); // a connection that could not roll back is thrown away
+        tx.release(broken); // a connection that is lost or could not roll back is thrown away
+        tx.off('error', onLost);
       }
     }
   }

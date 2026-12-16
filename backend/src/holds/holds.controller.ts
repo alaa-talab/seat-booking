@@ -4,6 +4,7 @@ import { errors } from '../http/errors';
 import { IdempotencyKey, UserId } from '../http/request-headers';
 import { type Answer, Idempotency, answer, identify } from '../idempotency/idempotency';
 import { RateLimiter } from '../rate-limit/rate-limiter';
+import { Releases } from '../releases/releases';
 import { HoldsService } from './holds.service';
 
 @Controller()
@@ -12,6 +13,7 @@ export class HoldsController {
     private readonly holds: HoldsService,
     private readonly idempotency: Idempotency,
     private readonly rateLimiter: RateLimiter,
+    private readonly releases: Releases,
   ) {}
 
   @Post('events/:eventId/holds')
@@ -34,7 +36,10 @@ export class HoldsController {
     });
     if (!limit.allowed) throw errors.rateLimited(limit.retryAfterSeconds);
 
-    // 3. The hold and its stored answer, in one transaction.
+    // 3. The user's previous hold may be past its time while no worker has processed it yet.
+    await this.releases.expireOverdueHoldOf(userId, eventId);
+
+    // 4. The hold and its stored answer, in one transaction.
     this.send(
       response,
       await this.idempotency.run(request, async (tx) => answer(201, await this.holds.create(tx, userId, eventId, body))),

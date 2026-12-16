@@ -32,9 +32,6 @@ export class HoldsService {
 
     await lockSections(tx, 'shared', eventId, seats.map((s) => s.section));
 
-    // The user's previous hold may be past its time while no worker has processed it yet.
-    await this.releases.expireOwnOverdueHold(tx, eventId, userId);
-
     // statement_timestamp() is one value for the whole statement, so the life is exactly 10 minutes.
     const { rows: holds } = await tx.query(
       `INSERT INTO holds (event_id, user_id, created_at, expires_at)

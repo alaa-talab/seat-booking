@@ -52,7 +52,7 @@ Alaa can change any of them. If that happens, the entry will say so.
 3. hold row / "one active hold" index entry
 4. seats, sorted by id
 
-Each worker transaction makes at most one offer, so it touches one user. If PostgreSQL still reports a deadlock (`40P01`), the transaction is retried, at most 3 times.
+Each worker transaction makes at most one offer, so it touches one user. No code changes a seat to `releasing` or `released` without the exclusive lock of its section. (The first version broke this rule in one place; see `AI_MISTAKES.md`, 4.) If PostgreSQL still reports a deadlock (`40P01`), the transaction is retried, at most 3 times.
 
 ### D10. Idempotency (R9)
 - **Choice.** A table in PostgreSQL with primary key `(user_id, key)`. The key row is inserted in the *same transaction* as the work. A second identical request waits on that insert, then reads the stored response. If the first one crashed, its key row is gone too and the second does the work.
@@ -73,8 +73,8 @@ Each worker transaction makes at most one offer, so it touches one user. If Post
 ## Product rules where the brief leaves a choice
 
 - **D13.** An offer is triggered only by a release, as R7 says. Joining while seats are free gives `waiting`, not an instant offer. The page tells the user that seats are free.
-- **D14.** A waiting user who already has an active hold cannot get an offer (R2). Their entry is skipped for that release and keeps its place.
-- **D15.** When seats are released, all free seats in the section count, not only the ones just released. Entries are served one by one until none fits.
+- **D14.** A waiting user who already has an active hold cannot get an offer (R2). Their entry is skipped for that release and keeps its place. A hold past its time does not count as active here: the worker expires it first and then makes the offer.
+- **D15.** When seats are released, all free seats in the section count, not only the ones just released. Entries are served one by one until the released seats are used up or nobody fits. What is left goes back on sale.
 - **D16.** A hold past its expiry time that the worker has not processed yet is treated as expired everywhere: confirm gives `HOLD_EXPIRED`, cancel gives `HOLD_NOT_ACTIVE`, `/me` shows no active hold.
 
 ## Tools and structure

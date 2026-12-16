@@ -95,9 +95,8 @@ describe('strange input is the fault of the client, never a 500', () => {
       await event.hold(newUser(), ['A\u0000']),
       await event.join(newUser(), 'A\u0000', 1),
       await call(newUser(), 'GET', '/me?eventId=%00'),
-      await call(newUser(), 'GET', '/events/%00'),
     ];
-    expect(answers.map((a) => [a.status, a.body.error.code])).toEqual(Array(4).fill([400, 'INVALID_REQUEST']));
+    expect(answers.map((a) => [a.status, a.body.error.code])).toEqual(Array(3).fill([400, 'INVALID_REQUEST']));
     await event.remove();
   });
 

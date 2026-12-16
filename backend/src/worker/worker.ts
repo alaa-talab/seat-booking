@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { env } from '../config';
 import { Database } from '../db/database';
 import { Releases } from '../releases/releases';
-import { type OfferStep, Offers } from '../waitlist/offers';
+import { Offers } from '../waitlist/offers';
 
 /**
  * There is no job queue. The work to do is visible in the tables:
@@ -57,13 +57,7 @@ export class Worker {
 
     for (const { eventId, section } of await this.offers.sectionsToServe()) {
       await this.attempt(`serve waitlist of ${eventId} ${section}`, async () => {
-        let step: OfferStep;
-        do {
-          step = await this.offers.serveNext(eventId, section);
-          if (step.result === 'nothing-to-do') return; // another worker was first
-          didWork = true;
-          if (step.result === 'offered') this.log.log(`Offered ${step.seatIds.join(', ')} of ${eventId}`);
-        } while (step.result !== 'back-on-sale');
+        if (await this.offers.serveSection(eventId, section)) didWork = true;
       });
     }
     return didWork;

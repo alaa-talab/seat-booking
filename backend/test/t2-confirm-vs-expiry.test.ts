@@ -7,7 +7,8 @@ import { DATABASE_URL, TestEvent, call, countBy, newUser, sleep, until } from '.
 
 const pool = new Pool({ connectionString: DATABASE_URL });
 const db = new Database(DATABASE_URL);
-const worker = new Worker(db, new Releases(db), new Offers(db));
+const releases = new Releases(db);
+const worker = new Worker(db, releases, new Offers(db, releases));
 let event: TestEvent;
 beforeAll(async () => void (event = await TestEvent.create(pool)));
 afterAll(async () => {
@@ -27,10 +28,10 @@ describe('T2 (R4, R5): a confirm and an expiry at the same moment', () => {
       const seatId = `A-${(run % 10) + 1}-${Math.floor(run / 10) + 1}`;
       const hold = (await event.hold(user, [seatId])).body;
 
-      // The hold expires in 150 ms. The confirm is sent from 60 ms before to 38 ms after that moment,
-      // while this worker (and the two workers in compose) try to expire it.
+      // The hold expires in 150 ms. The confirms are sent from 150 ms before to 46 ms after that moment,
+      // a little later in every run, while this worker and the two workers in compose try to expire it.
       await event.expireIn(hold.holdId, 150);
-      const confirm = sleep(90 + run * 2).then(() => call(user, 'POST', `/holds/${hold.holdId}/confirm`));
+      const confirm = sleep(run * 4).then(() => call(user, 'POST', `/holds/${hold.holdId}/confirm`));
       const expire = (async () => {
         await sleep(140);
         while ((await holdStatus(hold.holdId)) === 'active') await worker.runOnce();
@@ -63,11 +64,15 @@ describe('T2 (R4, R5): a confirm and an expiry at the same moment', () => {
     const hold = (await event.hold(user, ['E-1-1'])).body;
     const blocker = await pool.connect();
     try {
-      await event.expireIn(hold.holdId, 400);
+      await event.expireIn(hold.holdId, 700);
       await blocker.query('BEGIN');
       await blocker.query('SELECT 1 FROM holds WHERE id = $1 FOR UPDATE', [hold.holdId]);
       const confirm = call(user, 'POST', `/holds/${hold.holdId}/confirm`); // sent before the expiry
-      await sleep(700); // the expiry passes while the confirm waits
+      // Make sure the lock really came before the expiry, otherwise this would test nothing.
+      const { rows } = await blocker.query(
+        'SELECT status, expires_at > clock_timestamp() AS "inTime" FROM holds WHERE id = $1', [hold.holdId]);
+      expect(rows[0]).toEqual({ status: 'active', inTime: true });
+      await sleep(1000); // the expiry passes while the confirm waits
       await blocker.query('COMMIT');
       const answer = await confirm;
       expect([answer.status, answer.body.error?.code]).toEqual([409, 'HOLD_EXPIRED']);

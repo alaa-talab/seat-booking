@@ -38,7 +38,7 @@ function startWorker(crashPoint?: string) {
   worker.once('exit', () => running.delete(worker));
   let output = '';
   worker.stdout!.on('data', (data) => (output += data));
-  return { process: worker, exited: once(worker, 'exit'), output: () => output };
+  return { process: worker, exited: once(worker, 'close'), output: () => output };
 }
 
 /** The process dies at once, without any chance to clean up. */
