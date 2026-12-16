@@ -1,0 +1,10 @@
+{
+  "name": "seat-booking",
+  "private": true,
+  "engines": { "node": ">=22" },
+  "workspaces": ["backend", "web"],
+  "scripts": {
+    "test": "npm test -w backend",
+    "load": "npm run load -w backend --"
+  }
+}

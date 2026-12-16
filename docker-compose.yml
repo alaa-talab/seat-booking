@@ -1,0 +1,44 @@
+name: seat-booking
+
+x-backend-env: &backend-env
+  DATABASE_URL: postgres://seats:seats@postgres:5432/seats
+  REDIS_URL: redis://redis:6379
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: seats
+      POSTGRES_PASSWORD: seats
+      POSTGRES_DB: seats
+    command: postgres -c max_connections=200
+    # Not 5432 on the host: that port is often already in use.
+    ports: ["5442:5432"]
+    volumes: ["postgres-data:/var/lib/postgresql/data"]
+    healthcheck:
+      # -h forces TCP: during first start the image runs a temporary server on a socket only.
+      test: pg_isready -h 127.0.0.1 -U seats -d seats
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:8-alpine
+    ports: ["6389:6379"]
+    healthcheck:
+      test: redis-cli ping
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Runs the migrations and the seed once, then exits. Everything else waits for it.
+  migrate:
+    build: { context: ., dockerfile: backend/Dockerfile, target: runtime }
+    image: seat-booking-backend
+    command: sh -c "npm run migrate && npm run seed"
+    environment: *backend-env
+    depends_on:
+      postgres: { condition: service_healthy }
+
+volumes:
+  postgres-data:
