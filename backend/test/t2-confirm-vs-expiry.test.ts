@@ -1,12 +1,13 @@
 import { Pool } from 'pg';
 import { Database } from '../src/db/database';
 import { Releases } from '../src/releases/releases';
+import { Offers } from '../src/waitlist/offers';
 import { Worker } from '../src/worker/worker';
 import { DATABASE_URL, TestEvent, call, countBy, newUser, sleep, until } from './helpers';
 
 const pool = new Pool({ connectionString: DATABASE_URL });
 const db = new Database(DATABASE_URL);
-const worker = new Worker(db, new Releases(db));
+const worker = new Worker(db, new Releases(db), new Offers(db));
 let event: TestEvent;
 beforeAll(async () => void (event = await TestEvent.create(pool)));
 afterAll(async () => {

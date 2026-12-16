@@ -10,15 +10,18 @@ import { Idempotency } from './idempotency/idempotency';
 import { MeController } from './me/me.controller';
 import { RateLimiter } from './rate-limit/rate-limiter';
 import { REDIS, connectRedis } from './redis';
+import { WaitlistController } from './waitlist/waitlist.controller';
+import { WaitlistService } from './waitlist/waitlist.service';
 
 @Module({
   imports: [CoreModule],
-  controllers: [EventsController, HoldsController, MeController, HealthController],
+  controllers: [EventsController, HoldsController, WaitlistController, MeController, HealthController],
   providers: [
     { provide: REDIS, useFactory: () => connectRedis(env.redisUrl()) },
     { provide: RateLimiter, useFactory: (redis: Redis) => new RateLimiter(redis), inject: [REDIS] },
     HoldsService,
     Idempotency,
+    WaitlistService,
   ],
 })
 export class ApiModule {}

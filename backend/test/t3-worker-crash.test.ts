@@ -136,7 +136,7 @@ describe('T3 (R7, R10): a worker dies in the middle of its work', () => {
     }
   });
 
-  test('two workers, killed and restarted at random moments, finish 200 expiries and 200 offers', async () => {
+  test('two workers, killed and restarted 8 times while busy, finish 200 expiries and 200 offers', async () => {
     const event = await TestEvent.create(pool); // 500 seats
     const { rows: seats } = await pool.query(
       `SELECT seat_id, section FROM seats WHERE event_id = $1 ORDER BY section, "row", number`, [event.id]);
@@ -145,14 +145,22 @@ describe('T3 (R7, R10): a worker dies in the middle of its work', () => {
       await overdueHold(event, [seats[i].seat_id, seats[i + 1].seat_id]);
     }
 
+    // 200 expiries + 200 offers = 400 pieces of work. Kill a worker each time another 40 are done,
+    // so every kill hits workers that are busy, on a slow or a fast computer.
+    const progress = async (): Promise<number> =>
+      (await pool.query(
+        `SELECT count(*) FILTER (WHERE status = 'expired') + count(waitlist_entry_id) AS done
+         FROM holds WHERE event_id = $1`, [event.id])).rows[0].done * 1;
     const workers = [startWorker(), startWorker()];
-    let kills = 0;
-    for (; kills < 8; kills++) {
-      await sleep(500 + Math.random() * 500);
+    const doneAtKill: number[] = [];
+    for (let kills = 0; kills < 8; kills++) {
+      await until(`${kills * 40 + 20} pieces are done`, async () => (await progress()) >= kills * 40 + 20, 30_000);
       await kill(workers[kills % 2]!.process);
+      doneAtKill.push(await progress());
       expect(await event.violations()).toEqual([]);
       workers[kills % 2] = startWorker();
     }
+    expect(Math.max(...doneAtKill)).toBeLessThan(400);
     await allWorkDone(event);
 
     const given = await offers(event);
@@ -160,7 +168,8 @@ describe('T3 (R7, R10): a worker dies in the middle of its work', () => {
     expect(Object.keys(given)).toHaveLength(200);
     expect(new Set(seatsGiven).size).toBe(400);
     expect(await event.violations()).toEqual([]);
-    console.log(`T3 random kills: ${kills} kills, ${Object.keys(given).length} offers, ${seatsGiven.length} different seats`);
+    console.log(`T3: killed a worker after ${doneAtKill.join(', ')} of 400 pieces of work; ` +
+      `result: ${Object.keys(given).length} offers, ${new Set(seatsGiven).size} different seats`);
     await event.remove();
   });
 });

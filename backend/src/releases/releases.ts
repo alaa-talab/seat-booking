@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Database, type Tx } from '../db/database';
 import { lockSections } from '../db/section-lock';
+import { crashPoint } from '../worker/crash-point';
 
 /** How a hold ends without a booking, and what happens to its seats. */
 @Injectable()
@@ -8,8 +9,10 @@ export class Releases {
   constructor(private readonly db: Database) {}
 
   /** A worker found this hold past its time. Returns false if somebody else ended or confirmed it first. */
-  expire(holdId: string): Promise<boolean> {
-    return this.db.transaction((tx) => this.endHold(tx, holdId, 'expired'));
+  async expire(holdId: string): Promise<boolean> {
+    const ended = await this.db.transaction((tx) => this.endHold(tx, holdId, 'expired'));
+    if (ended) crashPoint('expire:after-commit');
+    return ended;
   }
 
   /**
@@ -37,6 +40,7 @@ export class Releases {
       [holdId, reason],
     );
     if (ended.rowCount === 0) return false;
+    crashPoint('expire:after-first-write');
 
     for (const { section, seat_ids } of rows) {
       // With people waiting, the seats stay blocked until a worker has checked the waitlist (R7).

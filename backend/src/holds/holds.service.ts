@@ -3,10 +3,9 @@ import { RULES } from '../config';
 import { Database, type Tx } from '../db/database';
 import { lockSections } from '../db/section-lock';
 import { errors } from '../http/errors';
+import { isUuid } from '../http/is-uuid';
 import { Releases } from '../releases/releases';
 import { bySeat } from './seat-order';
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 @Injectable()
 export class HoldsService {
@@ -97,7 +96,7 @@ export class HoldsService {
   }
 
   private async findOwnHold(tx: Tx, userId: string, holdId: string, lock: 'FOR UPDATE' | '' = '') {
-    if (!UUID.test(holdId)) throw errors.holdNotFound();
+    if (!isUuid(holdId)) throw errors.holdNotFound();
     const { rows } = await tx.query(`SELECT status FROM holds WHERE id = $1 AND user_id = $2 ${lock}`, [holdId, userId]);
     if (!rows[0]) throw errors.holdNotFound();
     const { rows: seats } = await tx.query('SELECT seat_id FROM hold_seats WHERE hold_id = $1', [holdId]);
