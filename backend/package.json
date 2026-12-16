@@ -36,6 +36,9 @@
   "jest": {
     "testMatch": ["<rootDir>/test/**/*.test.ts"],
     "transform": { "^.+\\.ts$": "ts-jest" },
-    "testTimeout": 120000
+    "testTimeout": 120000,
+    "reporters": ["default"],
+    "verbose": true,
+    "setupFiles": ["<rootDir>/test/setup.ts"]
   }
 }
