@@ -61,6 +61,8 @@ The tests make their own events and remove them, so they do not touch the Summer
 | The other rules and the API answers | `api.test.ts`, `waitlist.test.ts` |
 | Problems found in a second review | `review-findings.test.ts` |
 
+Last result, from a fresh clone on Windows 11 with Docker Desktop: 65 of 65 tests passed in 3 runs with Node.js and 1 run in a container. One run takes 1 to 2 minutes; most of it is T3, which starts and kills real worker processes.
+
 The load script makes a new event with 500 free seats each time, so it can be repeated. Options: `npm run load -- --ramp 0` (everybody in the same instant; the default spreads the start over 30 seconds), `--users 2000`, `--event summer-concert`. A real output is in [docs/load-output.txt](docs/load-output.txt).
 
 ## Where things are
@@ -100,6 +102,8 @@ web/                      the page
 - **BullMQ.** A choice, not a gap: see `DESIGN.md`.
 - **Cleaning up old rows.** Expired idempotency keys are ignored and replaced, but not deleted. Ended holds stay as history.
 - **Monitoring.** `DESIGN.md` says what to watch; nothing is exported yet except `/health` and logs.
+
+- **Not verified:** macOS, Linux without Docker Desktop, and browsers other than a Chromium one.
 
 ## With more time
 

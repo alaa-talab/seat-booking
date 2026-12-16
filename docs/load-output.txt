@@ -1,0 +1,54 @@
+Real output, run on 17 December 2026 against the services started by docker compose up from a fresh clone.
+Computer: 12 logical CPUs, 16 GB RAM given to Docker, Windows 11. Load script, APIs, database and proxy share this one computer.
+
+$ npm run load
+1000 users, starting within 30 s, event load-1797460815410, http://localhost:8080
+
+Seats booked (database):          500 (500 of 500 seats are booked now)
+Double bookings found (database): 0
+
+Failed requests by error code:
+  409 SEAT_UNAVAILABLE             8
+
+95th percentile response time:    44 ms (all 1414 requests)
+  GET seats       1000 requests   p50 5 ms   p95 51 ms   max 272 ms
+  POST hold        211 requests   p50 9 ms   p95 13 ms   max 263 ms
+  POST confirm     203 requests   p50 7 ms   p95 10 ms   max 28 ms
+Total run time:                   30.0 s
+
+What happened to the users:
+  saw no free seat                 789
+  booked                           203
+  hold refused                     8
+
+Requests per API instance:
+  api2                             707
+  api1                             707
+
+See the result at http://localhost:3000/?event=load-1797460815410
+
+
+$ npm run load -- --ramp 0        (all 1,000 users in the same instant)
+1000 users, starting within 0 s, event load-1797460847999, http://localhost:8080
+
+Seats booked (database):          436 (436 of 500 seats are booked now)
+Double bookings found (database): 0
+
+Failed requests by error code:
+  409 SEAT_UNAVAILABLE             756
+
+95th percentile response time:    4348 ms (all 2244 requests)
+  GET seats       1000 requests   p50 1405 ms   p95 4688 ms   max 4973 ms
+  POST hold       1000 requests   p50 2645 ms   p95 4306 ms   max 5008 ms
+  POST confirm     244 requests   p50 361 ms   p95 3587 ms   max 3890 ms
+Total run time:                   5.9 s
+
+What happened to the users:
+  hold refused                     756
+  booked                           244
+
+Requests per API instance:
+  api2                             1122
+  api1                             1122
+
+See the result at http://localhost:3000/?event=load-1797460847999

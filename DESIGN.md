@@ -30,7 +30,7 @@ A booking is a confirmed hold and keeps its rows, so this one index covers holds
 
 ## What breaks first: 50,000 seats, 200,000 people at the same moment
 
-1. **The seat map.** Every open page reads the whole map each second. For 500 seats that is 34 KB; for 50,000 seats it is about 3.4 MB, 200,000 times a second. This fails before booking is even a problem. The load script already shows it: when 1,000 people start in the same instant, reading the map is the slowest step (`docs/load-output.txt`).
+1. **The seat map.** Every open page reads the whole map each second. For 500 seats that is 34 KB; for 50,000 seats it is about 3.4 MB, 200,000 times a second. This fails before booking is even a problem. The load script shows the direction: when 1,000 people start in the same instant, reading the map *once* each takes up to 5 s on one computer (`docs/load-output.txt`).
    *Fix:* one shared map per section, the same for everybody, built once per second and served from a cache or CDN. The page adds "mine" itself from `/me`. Then send only changes, over SSE, through a fan-out layer.
 2. **The database connections.** There are 2 × 20. A wave of holds waits for a connection, and after 15 s requests fail.
    *Fix:* a waiting room in front that lets in a fixed number of people per second. Most people must wait or lose anyway, so let them wait cheaply. Also a quick "already taken" check in Redis that refuses obvious losers early. PostgreSQL still decides; Redis may only say no.
