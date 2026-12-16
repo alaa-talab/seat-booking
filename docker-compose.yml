@@ -74,6 +74,13 @@ services:
       api1: { condition: service_healthy }
       api2: { condition: service_healthy }
 
+  web:
+    build: { context: ., dockerfile: web/Dockerfile }
+    image: seat-booking-web
+    ports: ["3000:3000"]
+    restart: unless-stopped
+    depends_on: [nginx]
+
   # Only for computers without Node.js. Not started by `docker compose up`.
   #   docker compose run --rm tests
   #   docker compose run --rm load
