@@ -127,4 +127,4 @@ What went wrong in this session, and how it was found:
 
 What helped most: writing the tests first, breaking the code on purpose to see the tests fail, and a review by an agent that did not know what to expect.
 
-The AI (Claude Code) wrote the code, the tests and the documents, and made the choices in `DECISIONS.md`. The session log shows the whole work. The same list, as it was written during the work, is in [AI_MISTAKES.md](AI_MISTAKES.md).
+The AI (Claude Code) wrote the code, the tests and the documents, and made the choices in `DECISIONS.md`. The session log, [docs/ai-session.md](docs/ai-session.md), shows the whole work. The same list, as it was written during the work, is in [AI_MISTAKES.md](AI_MISTAKES.md).
